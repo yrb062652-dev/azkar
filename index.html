@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>أذكار المسلم - مسبحة بدون إنترنت</title>
+  <script src="https://telegram.org"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --accent: #10b981;
+      --accent-dark: #059669;
+      --muted: #94a3b8;
+    }
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+      box-sizing: border-box;
+      user-select: none;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--card);
+      padding: 12px 16px;
+      border-radius: 14px;
+      margin-bottom: 16px;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+    }
+    .cat-title { font-weight: bold; font-size: 16px; color: var(--accent); }
+    .progress { font-size: 14px; color: var(--muted); }
+    .zekr-box {
+      background: var(--card);
+      padding: 22px;
+      border-radius: 18px;
+      font-size: 20px;
+      line-height: 1.8;
+      text-align: center;
+      flex-grow: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 20px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+    }
+    .tasbih-area {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+    .tasbih-btn {
+      width: 140px;
+      height: 140px;
+      border-radius: 50%;
+      background: radial-gradient(circle at top, var(--accent), var(--accent-dark));
+      border: 6px solid #064e3b;
+      color: white;
+      font-size: 36px;
+      font-weight: bold;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(16, 185, 129, 0.35);
+      transition: transform 0.08s;
+    }
+    .tasbih-btn:active { transform: scale(0.93); }
+    .tasbih-label { font-size: 13px; font-weight: normal; margin-top: 4px; opacity: 0.9; }
+    .nav-btns {
+      display: flex;
+      gap: 10px;
+    }
+    .nav-btn {
+      flex: 1;
+      padding: 14px;
+      border: none;
+      border-radius: 12px;
+      background: var(--card);
+      color: var(--text);
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .nav-btn:active { opacity: 0.8; }
+    .finish-box {
+      text-align: center;
+      padding: 30px 20px;
+      background: var(--card);
+      border-radius: 18px;
+      display: none;
+    }
+    .time-badge {
+      font-size: 22px;
+      color: var(--accent);
+      font-weight: bold;
+      margin: 15px 0;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header" id="headerBox">
+    <span class="cat-title" id="catName">أذكار المسلم</span>
+    <span class="progress" id="progressText">1 / 1</span>
+  </div>
+
+  <div class="zekr-box" id="zekrText">جاري تحميل الأذكار...</div>
+
+  <div class="tasbih-area" id="tasbihArea">
+    <button class="tasbih-btn" id="counterBtn" onclick="tapCounter()">
+      <span id="remCount">0</span>
+      <span class="tasbih-label">اضغط للتسبيح 📿</span>
+    </button>
+  </div>
+
+  <div class="nav-btns" id="navBtns">
+    <button class="nav-btn" onclick="prevZekr()">◀️ السابق</button>
+    <button class="nav-btn" id="nextBtn" onclick="nextZekr()">تجاوز ⏭️</button>
+  </div>
+
+  <div class="finish-box" id="finishBox">
+    <div class="time-badge" id="finalTime">⏱️ المدة المستغرقة: 00:00 دقيقة</div>
+    <button class="nav-btn" style="background: var(--accent); color: #fff; width: 100%;" onclick="tg.close()">إغلاق والعودة للبوت 🔙</button>
+  </div>
+
+  <script>
+    const tg = window.Telegram.WebApp;
+    tg.expand();
+
+    // قراءة البيانات المرسلة من البوت
+    const urlParams = new URLSearchParams(window.location.search);
+    let dataParam = urlParams.get('data');
+    let azkarData = null;
+
+    if (dataParam) {
+      try {
+        azkarData = JSON.parse(decodeURIComponent(escape(atob(dataParam))));
+        localStorage.setItem('saved_azkar', JSON.stringify(azkarData));
+      } catch (e) { console.error(e); }
+    }
+    
+    // إذا انقطع الإنترنت، يسترجع آخر أذكار تم تحميلها من ذاكرة الهاتف
+    if (!azkarData) {
+      let cached = localStorage.getItem('saved_azkar');
+      if (cached) azkarData = JSON.parse(cached);
+    }
+
+    let list = (azkarData && azkarData.list) ? azkarData.list : [{text: "سبحان الله وبحمده، سبحان الله العظيم", count: 3}];
+    let catTitle = (azkarData && azkarData.cat) ? azkarData.cat : "أذكار المسلم";
+    let isSkip = (azkarData && azkarData.skip) ? true : false;
+    let hideCounter = (azkarData && azkarData.hideCounter) ? true : false;
+
+    let idx = 0;
+    let rem = list[0].count;
+    let startTime = Date.now();
+
+    document.getElementById('catName').innerText = catTitle;
+    document.getElementById('nextBtn').innerText = isSkip ? "تجاوز ⏭️" : "التالي ▶️";
+    if (hideCounter) document.getElementById('tasbihArea').style.display = 'none';
+
+    function render() {
+      if (idx >= list.length) {
+        finishAll();
+        return;
+      }
+      document.getElementById('progressText').innerText = (idx + 1) + " من " + list.length;
+      document.getElementById('zekrText').innerText = list[idx].text;
+      document.getElementById('remCount').innerText = rem;
+    }
+
+    function tapCounter() {
+      if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
+      if (rem > 1) {
+        rem--;
+        document.getElementById('remCount').innerText = rem;
+      } else {
+        if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+        nextZekr();
+      }
+    }
+
+    function nextZekr() {
+      idx++;
+      if (idx < list.length) {
+        rem = list[idx].count;
+        render();
+      } else {
+        finishAll();
+      }
+    }
+
+    function prevZekr() {
+      if (idx > 0) {
+        idx--;
+        rem = list[idx].count;
+        render();
+      }
+    }
+
+    function finishAll() {
+      let diff = Math.floor((Date.now() - startTime) / 1000);
+      let mins = Math.floor(diff / 60);
+      let secs = diff % 60;
+      let fMins = mins < 10 ? "0" + mins : mins;
+      let fSecs = secs < 10 ? "0" + secs : secs;
+
+      document.getElementById('headerBox').style.display = 'none';
+      document.getElementById('zekrText').style.display = 'none';
+      document.getElementById('tasbihArea').style.display = 'none';
+      document.getElementById('navBtns').style.display = 'none';
+      
+      document.getElementById('finalTime').innerText = "⏱️ المدة المستغرقة: " + fMins + ":" + fSecs + " دقيقة";
+      document.getElementById('finishBox').style.display = 'block';
+    }
+
+    render();
+  </script>
+</body>
+</html>
